@@ -1,2 +1,5 @@
-android-sdk/
-gradle-8.7/
+__pycache__/
+*.pyc
+.gradle/
+build/
+local.properties

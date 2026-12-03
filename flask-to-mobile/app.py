@@ -1,75 +1,74 @@
 """
-Пример личного сайта на Flask с API для мобильного приложения.
+Точка входа мобильного API для проекта Alexis (github.com/Elektron0110/WebPython).
 
-Ключевая идея: мобильное приложение НЕ переписывает логику Flask —
-оно общается с ним по HTTP (JSON). Поэтому сайт достаточно дополнить
-API-слоем (/api/...), а интерфейс приложения строится поверх этих эндпоинтов.
+ВАРИАНТ 1 (рекомендуемый — интеграция в ваш проект):
+Скопируйте api_blueprint.py в папку Site/ вашего репозитория WebPython и
+добавьте в Site/App.py две строки:
 
-Запуск:  pip install flask && python app.py
-Тест:    curl http://localhost:5000/api/posts
+    from api_blueprint import api_bp
+    app.register_blueprint(api_bp)
+
+После этого весь /api/* работает внутри вашего сайта, с вашими session,
+БД (UserInfo) и файлами данных (news.json, blog.helpfile, lets/, data).
+
+ВАРИАНТ 2 (этот файл) — автономный запуск без клонирования всего проекта:
+нужен только Flask. Данные читаются из DATA_DIR (по умолчанию — текущая
+папка). Положите сюда копии news.json, blog.helpfile, lets/, data,
+static/stations из сервера — или оставьте как есть: эндпоинты вернут
+пустые, но валидные ответы (демо-контент добавлен ниже, если файлов нет).
+
+Запуск:   pip install flask && python app.py
+Проверка: curl http://localhost:5000/api/posts
 """
-from flask import Flask, jsonify, request
+import os
+
+from api_blueprint import api_bp, parse_blog  # noqa: F401  (контракт API)
+from flask import Flask
+
+
+def _seed_demo_files():
+    """Если файлов данных WebPython рядом нет — создаём мини-демо, чтобы
+    мобильное приложение можно было запустить сразу после clone."""
+    if not os.path.exists("blog.helpfile"):
+        with open("blog.helpfile", "w", encoding="utf-8") as f:
+            f.write("Первый пост из Alexis\n"
+                    "01.12.2026 12:00\n"
+                    "Это демо-запись формата blog.helpfile: заголовок, дата, текст.\n\n"
+                    "Мобильное приложение подключено к API\n"
+                    "03.12.2026 09:30\n"
+                    "Android и Flutter клиенты читают эти же данные через /api/*.")
+    if not os.path.exists("news.json"):
+        with open("news.json", "w", encoding="utf-8") as f:
+            f.write('[{"text": "Обновлён сервис авиарейсов"}, {"text": "Добавлена метеостанция"}]')
+    if not os.path.isdir("lets"):
+        os.mkdir("lets")
+        with open("lets/demo.txt", "w", encoding="utf-8") as f:
+            f.write("?Демо?&Автор&Первая часть текста%Вторая часть")
+        with open("lets.json", "w", encoding="utf-8") as f:
+            f.write('{"demo.txt": "Демонстрационное произведение"}')
+    if not os.path.exists("data"):
+        with open("data", "w", encoding="utf-8") as f:
+            f.write('{"Um1": {"Temperature": "21.35", "Humidity": "45.00", "Pressure": "101053.12"}}')
+
 
 app = Flask(__name__)
-
-# "База данных" для примера
-PROJECTS = [
-    {"id": 1, "title": "Личный блог", "description": "Заметки о Python и вебе", "url": "https://example.com/blog"},
-    {"id": 2, "title": "Pet-проект", "description": "Telegram-бот на aiohttp", "url": "https://github.com/example/bot"},
-]
-
-POSTS = [
-    {"id": 1, "title": "Как я переехал на Flask", "date": "2026-10-01", "body": "Длинный текст поста..."},
-    {"id": 2, "title": "Зачем нужен API", "date": "2026-11-02", "body": "Ещё один пост..."},
-]
+app.secret_key = os.environ.get("SECRET_KEY", "dev-only")  # для тестов session;
+# в проекте App.py уже читает secret.helpfile — там менять ничего не нужно.
 
 
-# ---------- HTML-версия (веб-сайт как был) ----------
 @app.route("/")
 def index():
-    return "<h1>Мой личный сайт</h1><p>HTML-версия. Мобильное приложение использует /api/*</p>"
+    return ("<h1>Alexis — Mobile API</h1>"
+            "<p>HTML-сайт живёт в WebPython/Site.py. Приложение использует /api/*</p>"
+            "<ul><li><a href='/api/info'>/api/info</a></li>"
+            "<li><a href='/api/posts'>/api/posts</a></li>"
+            "<li><a href='/api/library'>/api/library</a></li>"
+            "<li><a href='/api/weather'>/api/weather</a></li></ul>")
 
 
-# ---------- JSON API для мобильного приложения ----------
-@app.route("/api/profile")
-def api_profile():
-    return jsonify({
-        "name": "Иван Петров",
-        "bio": "Python-разработчик",
-        "avatar_url": "https://example.com/avatar.png",
-        "contacts": {"email": "me@example.com", "telegram": "@example"},
-    })
-
-
-@app.route("/api/projects")
-def api_projects():
-    return jsonify(PROJECTS)
-
-
-@app.route("/api/posts")
-def api_posts():
-    # поддержка пагинации: /api/posts?page=1&per_page=10
-    page = request.args.get("page", 1, type=int)
-    per_page = request.args.get("per_page", 10, type=int)
-    start = (page - 1) * per_page
-    return jsonify({"items": POSTS[start:start + per_page], "total": len(POSTS)})
-
-
-@app.route("/api/posts/<int:post_id>")
-def api_post(post_id):
-    post = next((p for p in POSTS if p["id"] == post_id), None)
-    if post is None:
-        return jsonify({"error": "not found"}), 404
-    return jsonify(post)
-
-
-@app.route("/api/contact", methods=["POST"])
-def api_contact():
-    data = request.get_json(silent=True) or {}
-    # здесь — валидация и отправка письма / сохранение в БД
-    return jsonify({"ok": True, "received": data}), 201
-
+_seed_demo_files()
+app.register_blueprint(api_bp)
 
 if __name__ == "__main__":
     # host="0.0.0.0" — чтобы тестировать с телефона в локальной сети
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)

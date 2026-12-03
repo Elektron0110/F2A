@@ -11,7 +11,8 @@ import java.net.URL;
 /** Простой HTTP-клиент для Flask API (без сторонних библиотек). */
 public class ApiClient {
 
-    // Поменяйте на URL вашего задеплоенного сайта, например https://mysite.ru
+    // Для Alexis укажите адрес вашего сервера (в README — https://s762672.cloudpub.ru).
+    // Эмулятор Android: http://10.0.2.2:5000; реальный сервер — https://...
     public static final String BASE_URL = "http://10.0.2.2:5000";
 
     public interface Callback {

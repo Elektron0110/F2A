@@ -1,28 +1,42 @@
-# Вариант A: WebView-обёртка (самый быстрый способ «упаковать» сайт)
-#
-# Если редизайн под нативный UI не нужен, сайт можно просто открыть
-# внутри мобильного приложения. Это делается за ~час через:
-#   - Flutter + пакет webview_flutter
-#   - React Native + react-native-webview
-#   - Cordova Capacitor (capacitor add android/ios)
-#   - Нативный Android: Activity с WebView-виджетом
-#
-# Пример для Flutter:
-
 """
-import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+Вариант A (самый быстрый): мобильное приложение = WebView-обёртка Alexis.
 
-void main() => runApp(MaterialApp(
-  home: Scaffold(
-    body: WebViewWidget(
-      controller: WebViewController()..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..loadRequest(Uri.parse('https://my-site.example.com')),
-    ),
-  ),
-));
+Плюсы: ноль бэкенд-работы — сайт уже умеет мобильные шаблоны (Mlogin.html,
+MLK.html, Mwriter.html, Mregister.html в WebPython/Site/templates).
+Минусы: нет офлайн-кэша и нативных виджетов; для авторизации cookie должны
+сохраняться WebView'ом (CookieManager.flush()).
+
+Сборка: flutter pub add webview_flutter
+
+Пример main.dart:
+
+    import 'package:flutter/material.dart';
+    import 'package:webview_flutter/webview_flutter.dart';
+
+    void main() => runApp(AlexisApp());
+
+    class AlexisApp extends StatelessWidget {
+      // Адрес продакшена Alexis из README проекта:
+      static const url = String.fromEnvironment(
+          'SITE_URL', defaultValue: 'https://s762672.cloudpub.ru');
+
+      @override
+      Widget build(BuildContext context) {
+        final controller = WebViewController()
+          ..setJavaScriptMode(JavaScriptMode.unrestricted)
+          ..setNavigationDelegate(NavigationDelegate(
+              onProgress: (p) => debugPrint('load $p%')))
+          ..loadRequest(Uri.parse(url));
+        return MaterialApp(
+          title: 'Alexis',
+          home: Scaffold(body: WebViewWidget(controller: controller)),
+        );
+      }
+    }
+
+Запуск на реальном сервере:
+    flutter run --dart-define=SITE_URL=https://s762672.cloudpub.ru
+
+Для локальной разработки вместо https укажите http://10.0.2.2:5000 и
+разрешите cleartext (см. android-app/app/src/main/AndroidManifest.xml).
 """
-
-# Минусы WebView-подхода: нет push-уведомлений «из коробки»,
-# сайт должен быть адаптивным, приложение не примут в магазины,
-# если оно — просто обёртка без добавленной ценности.
