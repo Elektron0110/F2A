@@ -1,47 +1,63 @@
-# Flask-сайт → мобильное приложение
+# Alexis → мобильное приложение (адаптация под WebPython)
 
-Каркас проекта: личный сайт на Flask с JSON API + клиент для Flutter.
+Клиенты для вашего Flask-проекта **Alexis**: https://github.com/Elektron0110/WebPython
 
+## Шаг 1. Добавить API в ваш проект
+
+Скопируйте `api_blueprint.py` в папку `Site/` репозитория WebPython и добавьте
+в `Site/App.py` (рядом с остальными `register_blueprint`):
+
+```python
+from api_blueprint import api_bp
+app.register_blueprint(api_bp)
 ```
-flask-to-mobile/
-├── app.py                  # Flask: HTML-страницы + /api/* эндпоинты (JSON)
-├── webview_option.py       # Вариант A: WebView-обёртка (быстро, но с минусами)
-└── mobile_app/lib/
-    ├── api.dart            # Dio-клиент для Flask API
-    └── main.dart           # Экраны приложения (вкладки = разделы сайта)
+
+Готово — `/api/*` работает внутри вашего сайта и читает те же источники, что и
+HTML-страницы:
+
+| Эндпоинт | Данные проекта | Раздел сайта |
+|---|---|---|
+| `GET /api/info` | — | общая информация |
+| `GET /api/news` | `news.json` | главная `/` |
+| `GET /api/posts?page=N`, `GET /api/posts/<id>` | `blog.helpfile` | `/blog` |
+| `GET /api/library`, `GET /api/library/<slug>` | `lets/`, `lets.json` | `/lets` |
+| `GET /api/weather` | файл `data` (MQTT-срез) | метеонаблюдения |
+| `GET /api/profile` | session + `UserInfo` (SQLite) | `/lk` |
+| `GET /api/services` | — | список сервисов |
+| `GET /api/stations?q=` | `static/stations` | `/train` |
+| `POST /api/contact` | — | обратная связь |
+
+Все эндпоинты устойчивы к отсутствию файлов (вернут пустой список, а не 500).
+
+Проверка без всего проекта (автономный демо-сервер с тестовыми данными):
+
+```bash
+pip install flask
+python app.py            # сам создаст демо news.json/blog.helpfile/lets/data
+curl http://localhost:5000/api/posts
 ```
 
-## Быстрый старт
+## Шаг 2. Мобильные клиенты
 
-1. Бэкенд:
-   ```bash
-   pip install flask
-   python app.py                 # http://localhost:5000
-   curl http://localhost:5000/api/posts   # проверка API
-   ```
-2. Приложение (на машине с установленным Flutter SDK):
-   ```bash
-   flutter create --project-name my_site mobile_app_full
-   cp mobile_app/lib/*.dart mobile_app_full/lib/
-   cd mobile_app_full && flutter pub add dio
-   flutter run                   # на эмуляторе Android baseUrl=10.0.2.2 уже настроен
-   ```
+### Flutter (`mobile_app/`) — нативный UI поверх API
+- `lib/api.dart` — Dio-клиент под контракт выше;
+- `lib/main.dart` — вкладки Лента / Блог / Библиотека / Метео, обработка ошибок сети с кнопкой «Повторить».
 
-## Архитектура в двух словах
+```bash
+flutter create mobile_app --platforms=android   # если ещё нет каркаса
+# pubspec.yaml -> dependencies: dio
+flutter build apk --release --dart-define=API_BASE_URL=https://s762672.cloudpub.ru
+```
 
-Мобильное приложение не «кодирует» Flask заново — оно общается с ним по HTTP:
+### Android на Java (`../android-app/`) — без сторонних библиотек
+Вкладки: Лента (`/api/news`), Блог (`/api/posts`), Метео (`/api/weather`).
+Перед сборкой поменяйте `BASE_URL` в `ApiClient.java` на адрес сервера.
 
-    [Flutter / React Native UI]  ⇄ JSON по HTTPS ⇄  [Flask /api/*]  ⇄  [SQLite/Postgres]
+### WebView-обёртка (`webview_option.py`)
+Самый быстрый путь: Alexis уже отдаёт мобильные шаблоны (`Mlogin.html`, `MLK.html`…),
+поэтому достаточно открыть сайт во Flutter WebView — см. пример в docstring.
 
-Поэтому объём работы на стороне сайта минимален: обернуть данные в `jsonify`
-и вынести вBlueprint'ы (`/api/profile`, `/api/posts`, ...). Вся «копия
-функционала» живёт в UI-слое приложения.
-
-## Что ещё понадобится для реального проекта
-
-- **Деплой API**: сайт должен быть доступен из интернета (Render, Railway, VPS + gunicorn + nginx + Let's Encrypt). В продакшене — только HTTPS.
-- **CORS**, если API и веб-версия живут на разных доменах: `pip install flask-cors`.
-- **Авторизация**, если на сайте есть личный кабинет: токены (JWT / flask-login + itsdangerous), а не сессии в куках.
-- **Push-уведомления**: Firebase Cloud Messaging; Flask отправляет уведомления через FCM API при новых постах.
-- **Кэш и офлайн-режим** в приложении (sqflift/hive), чтобы список постов открывался без сети.
-- **PWA как альтернатива**: если нативные фичи не нужны, сайт достаточно превратить в PWA (манифест + service worker) — установится на телефон без магазинов приложений.
+## Замечания по безопасности
+- В проде обслуживайте сайт через gunicorn/cheroot за nginx с HTTPS; `debug=True` только для разработки.
+- `POST /api/contact` стоит дополнить rate-limiting и переадресацией в вашу внутреннюю почту (`MMess`).
+- Не публикуйте `secret.helpfile` и keystore в git; для релизной подписи используйте ключ вне репозитория.

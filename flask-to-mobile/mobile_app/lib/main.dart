@@ -1,4 +1,5 @@
-// Главный экран приложения: вкладки повторяют разделы сайта.
+// Главный экран приложения Alexis: вкладки соответствуют разделам сайта
+// (Главная/news, Блог, Библиотека, Метео). Данные — только из /api/*.
 import 'package:flutter/material.dart';
 import 'api.dart';
 
@@ -10,7 +11,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Мой сайт',
+      title: 'Alexis',
       theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
       home: const HomeScreen(),
     );
@@ -27,91 +28,149 @@ class _HomeScreenState extends State<HomeScreen> {
   final _api = ApiClient();
   int _tab = 0;
 
+  // Единый обработчик FutureBuilder: спиннер / ошибка с повтором / данные.
+  Widget _state<T>(AsyncSnapshot<T> snap, Widget Function(T) builder,
+      VoidCallback retry) {
+    if (snap.connectionState == ConnectionState.waiting) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (snap.hasError) {
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off, size: 48),
+          const SizedBox(height: 8),
+          Text('Сервер недоступен:\n${snap.error!}', textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          FilledButton(onPressed: retry, child: const Text('Повторить')),
+        ]),
+      );
+    }
+    return builder(snap.data as T);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Мой личный сайт')),
+      appBar: AppBar(title: const Text('Alexis')),
       body: IndexedStack(
         index: _tab,
-        children: [
-          _buildProfile(),
-          _buildPostsList(),
-          _buildProjectsList(),
-        ],
+        children: [_buildNews(), _buildPosts(), _buildLibrary(), _buildWeather()],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.person), label: 'Профиль'),
+          NavigationDestination(icon: Icon(Icons.home), label: 'Лента'),
           NavigationDestination(icon: Icon(Icons.article), label: 'Блог'),
-          NavigationDestination(icon: Icon(Icons.folder), label: 'Проекты'),
+          NavigationDestination(icon: Icon(Icons.menu_book), label: 'Библиотека'),
+          NavigationDestination(icon: Icon(Icons.thermostat), label: 'Метео'),
         ],
       ),
     );
   }
 
-  // Экран "Профиль" — данные из /api/profile
-  Widget _buildProfile() => FutureBuilder(
-        future: _api.getProfile(),
-        builder: (context, snap) {
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final p = snap.data!;
-          return ListView(
-            children: [
-              const SizedBox(height: 24),
-              CircleAvatar(radius: 48, backgroundImage: NetworkImage(p['avatar_url'])),
-              const SizedBox(height: 12),
-              Center(child: Text(p['name'], style: Theme.of(context).textTheme.headlineSmall)),
-              Center(child: Text(p['bio'])),
-              const Divider(height: 32),
-              ListTile(leading: const Icon(Icons.email), title: Text(p['contacts']['email'])),
-              ListTile(leading: const Icon(Icons.send), title: Text(p['contacts']['telegram'])),
-            ],
-          );
-        },
-      );
-
-  // Экран "Блог" — список из /api/posts, открытие поста из /api/posts/<id>
-  Widget _buildPostsList() => FutureBuilder(
-        future: _api.getPosts(),
-        builder: (context, snap) {
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final posts = snap.data as List;
-          return ListView.separated(
-            itemCount: posts.length,
+  Widget _buildNews() {
+    late final future = _api.getNews();
+    return FutureBuilder(
+      future: future,
+      builder: (context, snap) => _state<List<dynamic>>(snap, (news) {
+        if (news.isEmpty) return const Center(child: Text('Новостей пока нет'));
+        return RefreshIndicator(
+          onRefresh: () async => setState(() {}),
+          child: ListView.separated(
+            itemCount: news.length,
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (context, i) => ListTile(
-              title: Text(posts[i]['title']),
-              subtitle: Text(posts[i]['date']),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => PostScreen(id: posts[i]['id'], api: _api)),
-              ),
+              leading: const Icon(Icons.campaign),
+              title: Text('${news[i]['text']}'),
             ),
-          );
-        },
-      );
+          ),
+        );
+      }, () => setState(() {})),
+    );
+  }
 
-  // Экран "Проекты" — данные из /api/projects
-  Widget _buildProjectsList() => FutureBuilder(
-        future: _api.getProjects(),
-        builder: (context, snap) {
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final projects = snap.data as List;
-          return ListView(
-            children: [for (final pr in projects)
+  Widget _buildPosts() {
+    late final future = _api.getPosts();
+    return FutureBuilder(
+      future: future,
+      builder: (context, snap) => _state<List<dynamic>>(snap, (posts) {
+        if (posts.isEmpty) {
+          return const Center(child: Text('Блог пуст (blog.helpfile)'));
+        }
+        return ListView.separated(
+          itemCount: posts.length,
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (context, i) => ListTile(
+            title: Text(posts[i]['title']),
+            subtitle: Text(posts[i]['date']),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) =>
+                      PostScreen(id: posts[i]['id'], api: _api)),
+            ),
+          ),
+        );
+      }, () => setState(() {})),
+    );
+  }
+
+  Widget _buildLibrary() {
+    late final future = _api.getLibrary();
+    return FutureBuilder(
+      future: future,
+      builder: (context, snap) => _state<List<dynamic>>(snap, (items) {
+        if (items.isEmpty) {
+          return const Center(child: Text('Библиотека пуста (lets/)'));
+        }
+        return ListView.separated(
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (context, i) => ListTile(
+            leading: const Icon(Icons.book),
+            title: Text(items[i]['title']),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => LibraryItemScreen(
+                      slug: items[i]['slug'],
+                      title: items[i]['title'],
+                      api: _api)),
+            ),
+          ),
+        );
+      }, () => setState(() {})),
+    );
+  }
+
+  Widget _buildWeather() {
+    late final future = _api.getWeather();
+    return FutureBuilder(
+      future: future,
+      builder: (context, snap) => _state<List<dynamic>>(snap, (devices) {
+        if (devices.isEmpty) {
+          return const Center(child: Text('Нет данных метеостанции'));
+        }
+        return ListView(
+          children: [
+            for (final d in devices)
               Card(
                 margin: const EdgeInsets.all(8),
                 child: ListTile(
-                  leading: const Icon(Icons.folder_open),
-                  title: Text(pr['title']),
-                  subtitle: Text(pr['description']),
+                  title: Text(d['name']),
+                  subtitle: Text(
+                      'Темп.: ${d['temperature'] ?? '—'} °C\n'
+                      'Влажн.: ${d['humidity'] ?? '—'} %\n'
+                      'Давл.: ${(d['pressure'] != null) ? (d['pressure'] * 0.750062).toStringAsFixed(0) : '—'} мм рт. ст.'),
                 ),
-              )],
-          );
-        },
-      );
+              ),
+          ],
+        );
+      }, () => setState(() {})),
+    );
+  }
 }
 
 class PostScreen extends StatelessWidget {
@@ -126,19 +185,59 @@ class PostScreen extends StatelessWidget {
       body: FutureBuilder(
         future: api.getPost(id),
         builder: (context, snap) {
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final post = snap.data!;
-          return Padding(
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError || !snap.hasData) {
+            return Center(child: Text('Не удалось загрузить пост:\n${snap.error}'));
+          }
+          final p = snap.data!;
+          return ListView(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(post['title'], style: Theme.of(context).textTheme.headlineSmall),
-                Text(post['date'], style: Theme.of(context).textTheme.bodySmall),
+            children: [
+              Text(p['title'], style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 4),
+              Text(p['date'], style: Theme.of(context).textTheme.bodySmall),
+              const Divider(height: 24),
+              Text(p['body']),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class LibraryItemScreen extends StatelessWidget {
+  const LibraryItemScreen(
+      {super.key, required this.slug, required this.title, required this.api});
+  final String slug;
+  final String title;
+  final ApiClient api;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: FutureBuilder(
+        future: api.getLibraryItem(slug),
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError || !snap.hasData) {
+            return Center(child: Text('Ошибка загрузки:\n${snap.error}'));
+          }
+          final item = snap.data!;
+          final parts = item['parts'] as List;
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              for (final part in parts) ...[
+                SelectableText((part as List).join('\n')),
                 const SizedBox(height: 16),
-                Expanded(child: SingleChildScrollView(child: Text(post['body']))),
               ],
-            ),
+            ],
           );
         },
       ),

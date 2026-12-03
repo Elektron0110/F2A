@@ -5,7 +5,7 @@
 
     <!-- Разрешить HTTP для локального Flask-сервера при разработке (10.0.2.2) -->
     <application
-        android:label="Личный сайт"
+        android:label="Alexis"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.PersonalSite">
