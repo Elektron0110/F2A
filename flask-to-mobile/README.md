@@ -1,63 +1,49 @@
-# Alexis → мобильное приложение (адаптация под WebPython)
+# Alexis → мобильное приложение (только HTML)
 
-Клиенты для вашего Flask-проекта **Alexis**: https://github.com/Elektron0110/WebPython
+Сайт [Alexis](https://github.com/Elektron0110/WebPython) (`https://s762672.cloudpub.ru`)
+отдаёт **только HTML** — JSON API не используется. Поэтому оба клиента здесь —
+**WebView-обёртки**: показывают живые страницы сайта, включая его собственные
+мобильные шаблоны (`Mlogin.html`, `MLK.html`, `Mwriter.html`).
 
-## Шаг 1. Добавить API в ваш проект
+Ничего менять в самом Flask-проекте **не нужно**.
 
-Скопируйте `api_blueprint.py` в папку `Site/` репозитория WebPython и добавьте
-в `Site/App.py` (рядом с остальными `register_blueprint`):
+## Варианты
 
-```python
-from api_blueprint import api_bp
-app.register_blueprint(api_bp)
-```
+| Путь | Что это |
+|---|---|
+| `../android-app/` | Android-приложение (Java, WebView): шапка, панель разделов, индикатор загрузки, кнопка «Назад» по истории сайта |
+| `mobile_app/` | Flutter-клиент (`webview_flutter`): нижняя навигация по разделам, pull-обновление, адрес через `--dart-define=SITE_URL=...` |
+| `webview_option.py` | Пояснения + короткие примеры; идея PWA через уже существующий `static/manifest.json` |
 
-Готово — `/api/*` работает внутри вашего сайта и читает те же источники, что и
-HTML-страницы:
+## Разделы (маршруты App.py / Site.py)
 
-| Эндпоинт | Данные проекта | Раздел сайта |
-|---|---|---|
-| `GET /api/info` | — | общая информация |
-| `GET /api/news` | `news.json` | главная `/` |
-| `GET /api/posts?page=N`, `GET /api/posts/<id>` | `blog.helpfile` | `/blog` |
-| `GET /api/library`, `GET /api/library/<slug>` | `lets/`, `lets.json` | `/lets` |
-| `GET /api/weather` | файл `data` (MQTT-срез) | метеонаблюдения |
-| `GET /api/profile` | session + `UserInfo` (SQLite) | `/lk` |
-| `GET /api/services` | — | список сервисов |
-| `GET /api/stations?q=` | `static/stations` | `/train` |
-| `POST /api/contact` | — | обратная связь |
+`/` главная · `/blog` блог · `/lets` библиотека · `/Ums/pressure` метео ·
+`/lk` кабинет · `/tests` тесты · `/mail` почта · `/login` вход
 
-Все эндпоинты устойчивы к отсутствию файлов (вернут пустой список, а не 500).
+Формы (вход, публикация заметок) работают внутри WebView: POST уходит на сайт,
+куки Flask-сессии сохраняются автоматически.
 
-Проверка без всего проекта (автономный демо-сервер с тестовыми данными):
+## Сборка
 
+Android:
 ```bash
-pip install flask
-python app.py            # сам создаст демо news.json/blog.helpfile/lets/data
-curl http://localhost:5000/api/posts
+cd ../android-app
+# при необходимости поменяйте BASE_URL в MainActivity.java
+./gradlew assembleRelease
 ```
 
-## Шаг 2. Мобильные клиенты
-
-### Flutter (`mobile_app/`) — нативный UI поверх API
-- `lib/api.dart` — Dio-клиент под контракт выше;
-- `lib/main.dart` — вкладки Лента / Блог / Библиотека / Метео, обработка ошибок сети с кнопкой «Повторить».
-
+Flutter:
 ```bash
-flutter create mobile_app --platforms=android   # если ещё нет каркаса
-# pubspec.yaml -> dependencies: dio
-flutter build apk --release --dart-define=API_BASE_URL=https://s762672.cloudpub.ru
+cd mobile_app
+flutter create . --platforms=android
+flutter build apk --release --dart-define=SITE_URL=https://s762672.cloudpub.ru
 ```
 
-### Android на Java (`../android-app/`) — без сторонних библиотек
-Вкладки: Лента (`/api/news`), Блог (`/api/posts`), Метео (`/api/weather`).
-Перед сборкой поменяйте `BASE_URL` в `ApiClient.java` на адрес сервера.
+## Замечания
 
-### WebView-обёртка (`webview_option.py`)
-Самый быстрый путь: Alexis уже отдаёт мобильные шаблоны (`Mlogin.html`, `MLK.html`…),
-поэтому достаточно открыть сайт во Flutter WebView — см. пример в docstring.
-
-## Замечания по безопасности
-- В проде обслуживайте сайт через gunicorn/cheroot за nginx с HTTPS; `debug=True` только для разработки.
-- `POST /api/contact` стоит дополнить rate-limiting и переадресацией в вашу внутреннюю почту (`MMess`).
-- Не публикуйте `secret.helpfile` и keystore в git; для релизной подписи используйте ключ вне репозитория.
+* Для боевого HTTPS ничего дополнительно включать не нужно (`usesCleartextTraffic`
+  остаётся только для локальной разработки через `http://10.0.2.2:5000`).
+* Самый быстрый путь без APK: подключить `manifest.json` на страницах сайта —
+  Alexis установится как PWA прямо из Chrome.
+* Если позже захотите нативные экраны со списками — потребуется парсить HTML
+  ответов (Jsoup / flutter_html) либо всё же добавить JSON-эндпоинты на сайте.
