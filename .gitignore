@@ -1,5 +1,2 @@
-__pycache__/
-*.pyc
-.gradle/
-build/
-local.properties
+*.tar.gz
+*.bundle
