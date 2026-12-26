@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.personalsite'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.personalsite"
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            storeFile rootProject.file('release.keystore')
+            storePassword 'changeit'
+            keyAlias 'personalsite'
+            keyPassword 'changeit'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // WebView-обёртке достаточно appcompat (в нём уже есть core, activity, lifecycle).
+    // Material / RecyclerView / SwipeRefreshLayout не используются — удалены как мёртвые зависимости.
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+}
